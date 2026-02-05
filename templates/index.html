@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<title>CAN BOX v0.0.1</title>
+	<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+	<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+</head>
+<body>
+
+	<header class="main-header">
+		<div class="header-content">
+			<div class="contact-info">
+				<div class="powered-by">Powered by <strong>Open CAN BOX</strong></div>
+				<div class="email">flaviu.nistor@gmail.com</div>
+			</div>
+			<div class="logo-title">
+				<img src="{{ url_for('static', filename='img/logo.png') }}" alt="CAN BOX Logo" class="logo">
+			</div>
+		</div>
+	</header>
+
+<div class="hw-configuration">
+	<label class="checkbox-label">
+		<span>CAN interface:</span>
+	</label>
+	<select name="can_interface" id="can_interface">
+		<option value="can0" selected>CAN0</option>
+		<option value="can1">CAN1</option>
+	</select>
+	<label class="checkbox-label">
+		<span>ID baudrate:</span>
+	</label>
+	<select name="id_baudrate" id="id_baudrate">
+		<option value="100000">100k</option>
+		<option value="200000">200k</option>
+		<option value="400000">400k</option>
+		<option value="500000">500k</option>
+		<option value="1000000" selected>1M</option>
+	</select>
+	<label class="checkbox-label">
+		<span>Data baudrate:</span>
+	</label>
+	<select name="data_baudrate" id="data_baudrate">
+		<option value="100000">100k</option>
+		<option value="200000">200k</option>
+		<option value="400000">400k</option>
+		<option value="500000">500k</option>
+		<option value="1000000">1M</option>
+		<option value="2000000">2M</option>
+		<option value="3000000">3M</option>
+		<option value="4000000">4M</option>
+		<option value="5000000" selected>5M</option>
+		<option value="6000000">6M</option>
+		<option value="7000000">7M</option>
+		<option value="8000000">8M</option>
+	</select>
+	<button id="configureHWBtn" onclick="configureHW()" class="action-btn">Configure HW</button>
+</div>
+
+<div class="frame-creation">
+	<label class="checkbox-label">
+		<span>RTR</span>
+		<input type="checkbox" value="rtr">
+	</label>
+	<label class="checkbox-label">
+		<span>BRS</span>
+		<input type="checkbox" value="brs">
+	</label>
+	<label class="checkbox-label">
+		<span>EXT</span>
+		<input type="checkbox" value="ext">
+	</label>
+	<label class="checkbox-label">
+		<span>FD</span>
+		<input type="checkbox" value="fd">
+	</label>
+	<input id="ID" type="text" placeholder="123">
+	<input id="payload" type="text" placeholder="DEADBEEF">
+	<button onclick="add2queue()" class="action-btn">Add to Queue</button>
+</div>
+
+<div class="output-container">
+	<div class="send-section">
+	<div class="send-header">
+			<h3>Send List</h3>
+			<button id="sendQueueBtn" onclick="sendQueue()" class="action-btn">Send Queue</button>
+			<button id="clearSentBtn" onclick="clearSent()" class="clear-btn">Clear</button>
+		</div>
+		<pre id="send-output"></pre>
+	</div>
+
+	<div class="received-section">
+		<div class="received-header">
+			<h3>Received Frames</h3>
+			<button id="saveLogBtn" onclick="saveLog()" class="action-btn">Save Log</button>
+			<button id="clearReceivedBtn" onclick="clearReceived()" class="clear-btn">Clear</button>
+		</div>
+		<pre id="received-output"></pre>
+	</div>
+</div>
+
+<div class="output-container">
+	<div class="log-section">
+		<div class="log-header">
+			<div>
+				<h3>Log Output</h3>
+				<label class="checkbox-label">
+					<input type="checkbox" value="verbose" checked>
+					<span>Verbose</span>
+				</label>
+			</div>
+			<button onclick="clearOutput()" class="clear-btn">Clear</button>
+		</div>
+		<pre id="log-output"></pre>
+	</div>
+</div>
+
+<script>
+const socket = io();
+
+socket.on("connect", () => {
+	name = document.getElementById("can_interface").value;
+	id_baudrate = document.getElementById("id_baudrate").value;
+	data_baudrate = document.getElementById("data_baudrate").value;
+	socket.emit("command", { command: "turnOnLED"});
+	socket.emit("command", { command: "configureHW",
+		payload: { name: name,
+				   id_baudrate: id_baudrate,
+				   data_baudrate: data_baudrate}
+	});
+    setTimeout(() => {
+        socket.emit("command", { command: "startCandump"});
+    }, 500);
+    
+    setTimeout(() => {
+        socket.emit("command", { command: "getCandumpStatus"});
+    }, 1000);
+	socket.emit("command", { command: "clearSendList"});
+	log("Connected");
+});
+
+socket.on("response", (data) => {
+	if (!data || typeof data !== 'object') {
+		log("Received invalid response data:", data);
+		return;
+	}
+	
+	if (data.status === "ok") {
+		if (data.type === "info" && document.querySelector('input[value="verbose"]').checked === true) {
+			log(data.data);
+		} 
+		else if (data.type === "receivedFrame") {
+			logReceivedFrames(data.data);
+		}
+	}
+	else {
+		if (data.type === "info") {
+			log("Error: " + data.data);
+		} else	
+		log("Error occurred and status type is: " + data.type + " and data: " + data.data);
+	}
+});
+
+function clearSent() {
+	document.getElementById("send-output").textContent = "";
+	socket.emit("command", { command: "clearSendList"});
+}
+
+function clearReceived() {
+	document.getElementById("received-output").textContent = "";
+}
+
+function clearOutput() {
+	document.getElementById("log-output").textContent = "";
+}
+
+function log(msg) {
+	if (!msg) return;
+	document.getElementById("log-output").textContent += msg + "\n";
+}
+
+function logReceivedFrames(msg) {
+	document.getElementById("received-output").textContent += msg + "\n";
+}
+
+function configureHW() {
+	can_interface = document.getElementById("can_interface").value;
+	id_baudrate = document.getElementById("id_baudrate").value;
+	data_baudrate = document.getElementById("data_baudrate").value;
+	socket.emit("command", {
+		command: "stopCandump"});
+	setTimeout(() => {
+		socket.emit("command", {
+			command: "configureHW",
+			payload: { name: can_interface,
+					id_baudrate: id_baudrate,
+					data_baudrate: data_baudrate }
+		});
+	}, 500);
+    setTimeout(() => {
+        socket.emit("command", { command: "startCandump"});
+    }, 750);
+    
+    setTimeout(() => {
+        socket.emit("command", { command: "getCandumpStatus"});
+    }, 1000);
+}
+
+function toggleLED() {
+	socket.emit("command", { command: "toggleLED"});
+}
+
+function sendQueue() {
+	socket.emit("command", {
+		command: "sendQueue"});
+}
+
+function add2queue() {
+	frameID = document.getElementById("ID").value;
+	payload = document.getElementById("payload").value;
+	ext = document.querySelector('input[value="ext"]').checked;
+	rtr = document.querySelector('input[value="rtr"]').checked;
+	brs = document.querySelector('input[value="brs"]').checked;
+	fd = document.querySelector('input[value="fd"]').checked;
+	frame = "";
+	if (!frameID || !payload) {
+		log("Frame ID or Payload is empty! Please provide valid values.");
+		return;
+	}
+
+	if (!/^[0-9A-Fa-f]+$/.test(frameID)) {
+		log("Frame ID must contain only hexadecimal characters (0-9, A-F).");
+		return;
+	}
+
+	if (!/^[0-9A-Fa-f]+$/.test(payload)) {
+		log("Payload must contain only hexadecimal characters (0-9, A-F).");
+		return;
+	}
+
+    const frameIDNum = parseInt(frameID, 16);
+	if (ext && frameIDNum > 0x1FFFFFFF || !ext && frameIDNum > 0x7FF) {
+		log("Frame ID exceeds maximum value of 0x1FFFFFFF for extended frames or 0x7FF for standard frames.");
+		return;
+	}
+
+	if (fd && payload.length > 64 || !fd && payload.length > 8) {
+		log("Payload length exceeds maximum of 64 bytes for FD frames or 8 bytes for standard frames.");
+		return;
+	}
+
+	const validPayloadLengths = [0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64];
+	if (fd && !validPayloadLengths.includes(payload.length)) {
+		log("Payload length must be 0-8, 12, 16, 20, 24, 32, 48, or 64 bytes for FD frames.");
+		return;
+	}
+
+	if ((frameID.length !== 3 && frameID.length !== 8) || (frameID.length === 3 && ext)) {
+		if (ext) {
+			frameID = frameID.padStart(8, '0');
+		} else {
+			frameID = frameID.padStart(3, '0');
+		}
+	}
+
+	if (rtr) 
+		frame = frameID.toUpperCase() + "#" + "R";
+	else if(fd && !brs)
+		frame = frameID.toUpperCase() + "##0." + payload.toUpperCase();
+	else if(fd && brs) 
+		frame = frameID.toUpperCase() + "##1." + payload.toUpperCase();
+	else
+		frame = frameID.toUpperCase() + "#" + payload.toUpperCase();
+	document.getElementById("send-output").textContent += frame + "\n";
+	socket.emit("command", {
+		command: "add2queue",
+		payload: { frame: frame }
+	});
+}
+
+function saveLog() {
+	const receivedOutput = document.getElementById("received-output").textContent;
+	
+	if (!receivedOutput || receivedOutput.trim() === "") {
+		log("No data to save in the received frames log.");
+		return;
+	}
+	
+	// Split the received output into lines
+	const lines = receivedOutput.trim().split('\n');
+	
+	// Create CSV content with header
+	let csvContent = "Timestamp,CAN Interface,Direction,Flags,Frame ID,Length,Data\n";
+	
+	// Parse each line and convert to CSV format
+	lines.forEach(line => {
+		if (line.trim()) {
+			// Parse the CAN frame format
+			const match = line.match(/\(([^)]+)\)\s+(\S+)\s+(\S+)\s+([^[]+)\s*\[(\d+)\]\s*(.*)/);
+			if (match) {
+				const timestamp = match[1];
+				const canInterface = match[2];
+				const direction = match[3];
+				const flags = match[4].trim();
+				const frameId = flags.split(/\s+/).pop(); // Last element before length
+				const flagsOnly = flags.substring(0, flags.lastIndexOf(frameId)).trim();
+				const length = match[5];
+				const data = match[6].trim();
+				
+				csvContent += `"${timestamp}","${canInterface}","${direction}","${flagsOnly}","${frameId}","${length}","${data}"\n`;
+			} else {
+				// If parsing fails, store the whole line in the first column
+				csvContent += `"${line.replace(/"/g, '""')}","","","","","",""\n`;
+			}
+		}
+	});
+	
+	// Create a Blob with the CSV content
+	const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+	
+	// Create download link
+	const link = document.createElement('a');
+	const url = URL.createObjectURL(blob);
+	
+	// Generate filename with current timestamp (local time)
+	const now = new Date();
+	const year = now.getFullYear();
+	const month = String(now.getMonth() + 1).padStart(2, '0');
+	const day = String(now.getDate()).padStart(2, '0');
+	const hours = String(now.getHours()).padStart(2, '0');
+	const minutes = String(now.getMinutes()).padStart(2, '0');
+	const seconds = String(now.getSeconds()).padStart(2, '0');
+	const timestamp = `${year}-${month}-${day}_${hours}-${minutes}-${seconds}`;
+	const filename = `can_log_${timestamp}.csv`;
+	
+	link.setAttribute('href', url);
+	link.setAttribute('download', filename);
+	link.style.visibility = 'hidden';
+	
+	// Append to body, click, and remove
+	document.body.appendChild(link);
+	link.click();
+	document.body.removeChild(link);
+	
+	log("Log saved as " + filename);
+}
+</script>
+
+</body>
+</html>
