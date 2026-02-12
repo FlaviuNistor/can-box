@@ -7,6 +7,8 @@ import RPi.GPIO as GPIO
 import can_module
 import signal
 
+VERSION = "0.0.1"
+
 gpio = 26
 GPIO.setmode(GPIO.BCM)
 GPIO.setwarnings(False)
@@ -175,7 +177,7 @@ socketio = SocketIO(app, cors_allowed_origins="*")
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", version=VERSION)
 
 @socketio.on("connect")
 def on_connect():
