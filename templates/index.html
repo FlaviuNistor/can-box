@@ -85,6 +85,7 @@
 	<div class="send-section">
 	<div class="send-header">
 			<h3>Send List</h3>
+			<button id="exportQueueBtn" onclick="exportQueue()" class="action-btn">Export Queue</button>
 			<button id="sendQueueBtn" onclick="sendQueue()" class="action-btn">Send Queue</button>
 			<button id="clearSentBtn" onclick="clearSent()" class="clear-btn">Clear</button>
 		</div>
@@ -278,6 +279,42 @@ function add2queue() {
 		command: "add2queue",
 		payload: { frame: frame }
 	});
+}
+
+function exportQueue() {
+	const sendQueue = document.getElementById("send-output").textContent;
+	
+	if (!sendQueue || sendQueue.trim() === "") {
+		log("No data to save in the send queue log.");
+		return;
+	}
+	
+	const blob = new Blob([sendQueue], { type: 'text/plain;charset=utf-8;' });
+	
+	// Create download link
+	const link = document.createElement('a');
+	const url = URL.createObjectURL(blob);
+	
+	// Generate filename with current timestamp (local time)
+	const now = new Date();
+	const year = now.getFullYear();
+	const month = String(now.getMonth() + 1).padStart(2, '0');
+	const day = String(now.getDate()).padStart(2, '0');
+	const hours = String(now.getHours()).padStart(2, '0');
+	const minutes = String(now.getMinutes()).padStart(2, '0');
+	const seconds = String(now.getSeconds()).padStart(2, '0');
+	const timestamp = `${year}-${month}-${day}_${hours}-${minutes}-${seconds}`;
+	const filename = `send_queue_${timestamp}.txt`;
+	link.setAttribute('href', url);
+	link.setAttribute('download', filename);
+	link.style.visibility = 'hidden';
+	
+	// Append to body, click, and remove
+	document.body.appendChild(link);
+	link.click();
+	document.body.removeChild(link);
+	
+	log("Send Queue saved as " + filename);
 }
 
 function saveLog() {

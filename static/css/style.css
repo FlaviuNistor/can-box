@@ -122,6 +122,10 @@ body {
     margin-right: auto;
 }
 
+.send-header #exportQueueBtn{
+	margin-right: 10px;
+}
+
 .send-header #sendQueueBtn{
 	margin-right: 10px;
 }
