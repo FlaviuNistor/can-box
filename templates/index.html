@@ -85,6 +85,7 @@
 	<div class="send-section">
 	<div class="send-header">
 			<h3>Send List</h3>
+			<button id="importQueueBtn" onclick="importQueue()" class="action-btn">Import Queue</button>
 			<button id="exportQueueBtn" onclick="exportQueue()" class="action-btn">Export Queue</button>
 			<button id="sendQueueBtn" onclick="sendQueue()" class="action-btn">Send Queue</button>
 			<button id="clearSentBtn" onclick="clearSent()" class="clear-btn">Clear</button>
@@ -279,6 +280,166 @@ function add2queue() {
 		command: "add2queue",
 		payload: { frame: frame }
 	});
+}
+
+function validateCanFrame(frame) {
+	// Regex patterns for different CAN frame formats
+	// Standard/Extended frame: <ID>#<data> or <ID>#R (RTR)
+	// CAN FD frame: <ID>##<flags>.<data>
+	const standardRtrPattern = /^([0-9A-Fa-f]{3}|[0-9A-Fa-f]{8})#R$/;
+	const standardPattern = /^([0-9A-Fa-f]{3}|[0-9A-Fa-f]{8})#([0-9A-Fa-f]*)$/;
+	const fdPattern = /^([0-9A-Fa-f]{3}|[0-9A-Fa-f]{8})##([0-9A-Fa-f])\.([0-9A-Fa-f]*)$/;
+
+	let match;
+
+	// Check for RTR frame
+	if (match = frame.match(standardRtrPattern)) {
+		const frameID = match[1];
+		const frameIDNum = parseInt(frameID, 16);
+
+		if (frameID.length === 3 && frameIDNum <= 0x7FF) {
+			return { valid: true, type: 'rtr-standard' };
+		} else if (frameID.length === 8 && frameIDNum <= 0x1FFFFFFF) {
+			return { valid: true, type: 'rtr-extended' };
+		} else {
+			return { valid: false, error: 'Frame ID not valid' };
+		}
+	}
+
+	// Check for CAN FD frame
+	if (match = frame.match(fdPattern)) {
+		const frameID = match[1];
+		const flags = match[2];
+		const payload = match[3];
+		const frameIDNum = parseInt(frameID, 16);
+
+		if (frameID.length !== 3 && frameID.length !== 8) {
+			return { valid: false, error: 'Frame ID not valid' };
+		} else if (frameID.length === 3 && frameIDNum > 0x7FF) {
+			return { valid: false, error: 'Frame ID not valid' };
+		} else if (frameID.length === 8 && frameIDNum > 0x1FFFFFFF) {
+			return { valid: false, error: 'Frame ID not valid' };
+		}
+
+		const payloadBytes = payload.length / 2;
+		const validPayloadLengths = [0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64];
+
+		if (payload.length % 2 !== 0) {
+			return { valid: false, error: 'Payload must have even number of hex characters  (2 per byte)' };
+		}
+
+		if (!validPayloadLengths.includes(payloadBytes)) {
+			return { valid: false, error: 'Invalid FD CAN payload length (valid: 0-8, 12, 16, 20, 24, 32, 48, 64 bytes)' };
+		}
+
+		return { valid: true, type: 'fd' };
+	}
+
+	// Check for standard CAN frame
+	if (match = frame.match(standardPattern)) {
+		const frameID = match[1];
+		const payload = match[2];
+		const frameIDNum = parseInt(frameID, 16);
+
+		if (frameID.length !== 3 && frameID.length !== 8) {
+			return { valid: false, error: 'Frame ID not valid' };
+		} else if (frameID.length === 3 && frameIDNum > 0x7FF) {
+			return { valid: false, error: 'Frame ID not valid' };
+		} else if (frameID.length === 8 && frameIDNum > 0x1FFFFFFF) {
+			return { valid: false, error: 'Frame ID not valid' };
+		}
+
+		if (payload.length % 2 !== 0) {
+			return { valid: false, error: 'Payload must have even number of hex characters (2 per byte)' };
+		}
+
+		const payloadBytes = payload.length / 2;
+		if (payloadBytes > 8) {
+			return { valid: false, error: 'Invalid standard CAN payload length (valid: 0-8 bytes)' };
+		}
+
+		return { valid: true, type: 'standard' };
+	}
+
+	// If no pattern matched
+	return { valid: false, error: 'Invalid CAN frame format' };
+}
+
+function importQueue() {
+	// make sure to clear/reset the send list in the backend before importing new frames
+	clearSent();
+
+	const fileInput = document.createElement('input');
+	fileInput.type = 'file';
+	fileInput.accept = '.txt';
+	fileInput.style.display = 'none';
+
+	fileInput.addEventListener('change', function(event) {
+		const file = event.target.files[0];
+
+		if (!file) {
+			log("No file selected.");
+			return;
+		}
+
+		if (!file.name.endsWith('.txt')) {
+			log("Please select a .txt file.");
+			return;
+		}
+
+		const reader = new FileReader();
+
+		reader.onload = function(e) {
+			const content = e.target.result;
+			const lines = content.split(/\r?\n/);
+
+			let importedCount = 0;
+			let skippedCount = 0;
+			let lineNumber = 0;
+
+			lines.forEach(line => {
+				lineNumber++;
+				const trimmedLine = line.trim();
+
+				if (trimmedLine === "") {
+					return;
+				}
+
+				const validation = validateCanFrame(trimmedLine);
+
+				if (!validation.valid) {
+					log(`Line ${lineNumber}: Skipped invalid frame "${trimmedLine}" - ${validation.error}`);
+					skippedCount++;
+					return;
+				}
+
+				document.getElementById("send-output").textContent += trimmedLine + "\n";
+
+				socket.emit("command", {
+					command: "add2queue",
+					payload: { frame: trimmedLine }
+				});
+
+				importedCount++;
+			});
+
+			if (skippedCount > 0) {
+				log(`Imported ${importedCount} valid frame(s) from ${file.name} (${skippedCount} invalid frame(s) skipped)`);
+			} else {
+				log(`Imported ${importedCount} frame(s) from ${file.name}`);
+			}
+		};
+
+		reader.onerror = function() {
+			log("Error reading file: " + file.name);
+		};
+
+		reader.readAsText(file);
+	});
+
+	document.body.appendChild(fileInput);
+	fileInput.click();
+	document.body.removeChild(fileInput);
 }
 
 function exportQueue() {
