@@ -7,6 +7,7 @@ import RPi.GPIO as GPIO
 import can_module
 import signal
 
+
 VERSION = "0.0.1"
 
 gpio = 26
@@ -18,6 +19,7 @@ GPIO.output(gpio,GPIO.LOW)
 can = can_module.CanModule()
 # Global variable to track candump process
 candump_process = None
+
 
 def process_request(request):
     global candump_process
@@ -179,9 +181,11 @@ socketio = SocketIO(app, cors_allowed_origins="*")
 def index():
     return render_template("index.html", version=VERSION)
 
+
 @socketio.on("connect")
 def on_connect():
     print("[WS] Client connected")
+
 
 @socketio.on("disconnect")
 def on_disconnect():
@@ -201,7 +205,7 @@ def on_disconnect():
             os.remove("candump.log")
     except Exception as e:
         print(f"[WS] Failed to delete candump.log: {e}")
-        
+
 
 @socketio.on("command")
 def on_command(data):
@@ -213,6 +217,7 @@ def on_command(data):
             "status": "error",
             "data": str(e)
         })
+
 
 if __name__ == "__main__":
     socketio.run(app, host="0.0.0.0", port=5000)
