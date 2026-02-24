@@ -1,4 +1,5 @@
 import subprocess
+import os
 
 class CanModule():
     def __init__(self, txquelen = 1000, baudrate = 1000000, dbaudrate = 5000000, sample_point = 0.750, dsample_point = 0.750):
@@ -10,6 +11,17 @@ class CanModule():
         self.sample_point = sample_point
         self.dsample_point = dsample_point
         self.can_status_var = False
+        self.sudo_prefix = self._check_sudo_needed()
+
+    def _check_sudo_needed(self):
+        try:
+            # Check if running as root (UID 0)
+            if os.geteuid() == 0:
+                return ""
+            else:
+                return "sudo "
+        except AttributeError:
+            return "sudo "
 
     def set_can_status(self, status):
         self.can_status_var = status
@@ -75,7 +87,7 @@ class CanModule():
 
     def interface_up(self):
         try:
-            result = subprocess.run(f"sudo ip link set {self.module_name} up type can bitrate {self.baudrate}  dbitrate {self.dbaudrate} restart-ms 1000 berr-reporting on fd on dsample-point {self.dsample_point}", shell=True, capture_output=True, text=True)
+            result = subprocess.run(f"{self.sudo_prefix}ip link set {self.module_name} up type can bitrate {self.baudrate}  dbitrate {self.dbaudrate} restart-ms 1000 berr-reporting on fd on dsample-point {self.dsample_point}", shell=True, capture_output=True, text=True)
             if result.returncode != 0:
                 return {
                     "status": "error",
@@ -90,7 +102,7 @@ class CanModule():
             }
 
         try:
-            result = subprocess.run(f"sudo ifconfig {self.module_name} txqueuelen 65536", shell=True, capture_output=True, text=True)
+            result = subprocess.run(f"{self.sudo_prefix}ifconfig {self.module_name} txqueuelen 65536", shell=True, capture_output=True, text=True)
             if result.returncode != 0:
                 return {
                     "status": "error",
@@ -111,7 +123,7 @@ class CanModule():
 
     def interface_down(self):
         try:
-            result = subprocess.run(f"sudo ip link set {self.module_name} down", shell=True, capture_output=True, text=True)
+            result = subprocess.run(f"{self.sudo_prefix}ip link set {self.module_name} down", shell=True, capture_output=True, text=True)
             if result.returncode != 0:
                 return {
                     "status": "error",
