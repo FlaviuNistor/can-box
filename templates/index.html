@@ -103,6 +103,23 @@
   </div>
 </div>
 
+<div class="random-section-container">
+  <div class="random-section-header">
+    <h3>Random</h3>
+    <button class="toggle-btn" id="toggleRandomBtn" onclick="toggleRandomSection()" title="Collapse / Expand">
+      <i id="toggleRandomIcon" class="fas fa-chevron-down"></i>
+    </button>
+  </div>
+  <div class="random-section-body collapsed" id="random-section-body">
+    <button id="startRandomBtn" onclick="startRandom()" class="action-btn">Start</button>
+    <button id="stopRandomBtn" onclick="stopRandom()" class="action-btn stop-random-btn" disabled>Stop</button>
+    <label class="random-label">Number of frames:</label>
+    <input id="random-num-frames" type="number" placeholder="0" min="0" value="0" title="0 means infinite random frames send">
+    <label class="random-label">Delay (ms):</label>
+    <input id="random-delay-ms" type="number" placeholder="1" min="0" value="1">
+  </div>
+</div>
+
 <div class="output-container">
   <div class="log-section">
     <div class="log-header">
@@ -543,6 +560,37 @@ function saveLog() {
   document.body.removeChild(link);
   
   log("Log saved as " + filename);
+}
+
+function toggleRandomSection() {
+  const body = document.getElementById('random-section-body');
+  const icon = document.getElementById('toggleRandomIcon');
+  const collapsed = body.classList.toggle('collapsed');
+  icon.classList.toggle('fa-chevron-up', !collapsed);
+  icon.classList.toggle('fa-chevron-down', collapsed);
+}
+
+function startRandom() {
+  const numFrames = parseInt(document.getElementById('random-num-frames').value, 10) || 0;
+  const delayMs   = parseInt(document.getElementById('random-delay-ms').value, 10)   || 1;
+
+  document.getElementById('startRandomBtn').disabled = true;
+  document.getElementById('stopRandomBtn').disabled  = false;
+
+  socket.emit("command", {
+    command: "startRandomFrames",
+    payload: { num_frames: numFrames, delay_ms: delayMs }
+  });
+
+  log(`Random: started – ${numFrames} frame(s) × ${delayMs} ms delay.`);
+}
+
+function stopRandom() {
+  socket.emit("command", { command: "stopRandomFrames" });
+
+  document.getElementById('startRandomBtn').disabled = false;
+  document.getElementById('stopRandomBtn').disabled  = true;
+  log("Random: stopped.");
 }
 </script>
 

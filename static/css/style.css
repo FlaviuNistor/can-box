@@ -191,3 +191,86 @@ body {
 .clear-btn:hover {
   background-color: #c0392b;
 }
+
+/* ── Random section ─────────────────────────────────── */
+.random-section-container {
+  margin: 0 40px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  background-color: #ecf0f1;
+  overflow: hidden;
+}
+
+.random-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.5rem 1rem;
+}
+
+.random-section-header h3 {
+  margin: 0;
+  font-size: 18px;
+  color: #333;
+}
+
+.toggle-btn {
+  background: none;
+  border: 1px solid #bdc3c7;
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 6px 10px;
+  color: #555;
+  font-size: 14px;
+  transition: background-color 0.2s;
+}
+
+.toggle-btn:hover {
+  background-color: #c8d0d8;
+}
+
+.random-section-body {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 0.5rem 1rem 0.75rem;
+  flex-wrap: wrap;
+  border-top: 1px solid #ddd;
+}
+
+.random-section-body.collapsed {
+  display: none;
+}
+
+.random-label {
+  font-size: 14px;
+  color: #333;
+}
+
+.random-section-body input[type="number"] {
+  padding: 10px 15px;
+  border: 2px solid #bdc3c7;
+  border-radius: 4px;
+  font-size: 14px;
+  width: 90px;
+}
+
+.random-section-body input[type="number"]:focus {
+  outline: none;
+  border-color: #007bff;
+}
+
+.stop-random-btn {
+  background-color: #e74c3c;
+}
+
+.stop-random-btn:hover:not(:disabled) {
+  background-color: #c0392b;
+}
+
+.stop-random-btn:disabled,
+.action-btn:disabled {
+  background-color: #aaa;
+  cursor: not-allowed;
+  pointer-events: none;
+}
